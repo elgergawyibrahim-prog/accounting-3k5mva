@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>استرجاع البيانات — النظام المحاسبي</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef4f2;color:#1f2937;font:16px/1.8 "Segoe UI",Tahoma,sans-serif}
+main{max-width:760px;margin:0 auto;padding:24px 16px 60px}.p{background:#fff;border:1px solid #dbe5e2;border-radius:16px;padding:18px 20px;margin:0 0 16px}
+h1{font-size:22px;margin:0 0 4px;color:#0f5f56}h2{font-size:17px;margin:0 0 8px}p{margin:0 0 10px}.m{color:#5b6b67;font-size:14.5px}
+label{display:block;font-size:14.5px;margin-bottom:4px}input{width:100%;font:inherit;padding:10px 12px;border:1px solid #b9c9c5;border-radius:10px;direction:ltr;text-align:left}
+button{font:inherit;font-weight:600;border:1px solid #0f766e;background:#0f766e;color:#fff;border-radius:10px;padding:8px 16px;cursor:pointer}button.a{background:#fff;color:#0f5f56}button:disabled{opacity:.55;cursor:default}
+.e{color:#b42318;font-weight:600}.ok{color:#0f7a55;font-weight:600}table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1px solid #e6eeec;text-align:right;vertical-align:middle}th{font-size:14px;color:#5b6b67}
+td:last-child{white-space:nowrap;text-align:left}.i{display:block;font-size:14px;color:#5b6b67}ol{margin:0;padding-inline-start:22px}b{font-variant-numeric:tabular-nums}
+@media(max-width:560px){td,th{padding:9px 3px;font-size:14.5px}button{padding:8px 11px}}
+</style></head><body><main>
+<div class="p"><h1>استرجاع بيانات النظام المحاسبي</h1><p class="m">تُستخدم هذه الصفحة عند فقد الفلاشة أو تلفها. تُفك البيانات داخل هذا الجهاز فقط.</p>
+<form id="f"><label for="pw">كلمة سر النسخة الإلكترونية</label><input id="pw" type="password" autocomplete="current-password" required><p style="margin:12px 0 0"><button id="go">عرض النسخ</button> <span id="msg" role="status"></span></p></form></div>
+<div id="out" hidden><div class="p"><h2>النسخ المتاحة</h2><table><thead><tr><th>النسخة</th><th>المحتوى</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="p"><h2>خطوات الاسترجاع</h2><ol><li>نزّل النسخة المطلوبة: ملف <b dir="ltr">accounting_data.json</b></li><li>ضع الملف داخل فولدر <b dir="ltr">data</b> في فولدر البرنامج، <b>قبل</b> فتح البرنامج.</li><li>افتح البرنامج وراجع عدد القيود وتاريخ آخر قيد قبل تسجيل أي سند.</li></ol></div></div>
+</main><script>
+(function(){
+const $=i=>document.getElementById(i),u8=b=>{const s=atob(b),a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a};
+const dm=d=>d?d.slice(0,10).split('-').reverse().join('/'):'—',when=t=>{const d=new Date(t);return isNaN(d)?'—':d.toLocaleDateString('en-GB')+' '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})};
+let PW='',L=[];const T={};
+async function get(p){const r=await fetch(p+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('تعذّر تحميل النسخة');return r.text()}
+async function dec(tx){const o=JSON.parse(tx),km=await crypto.subtle.importKey('raw',new TextEncoder().encode(PW),'PBKDF2',false,['deriveKey']);
+ const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:u8(o.s),iterations:o.it,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);let b;
+ try{b=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:u8(o.i)},key,u8(o.d)))}catch(e){throw new Error('كلمة السر غير صحيحة')}
+ if(o.z)b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());return new TextDecoder().decode(b)}
+async function open(p){if(T[p])return T[p];const tx=await dec(await get(p)),d=JSON.parse(tx);if(!Array.isArray(d.entries)||!Array.isArray(d.accounts))throw new Error('ملف النسخة غير سليم');
+ const bad=d.entries.filter(e=>Math.abs((e.lines||[]).reduce((s,l)=>s+(+l.debit||0)-(+l.credit||0),0))>.0005).length;
+ return T[p]={tx,n:d.entries.length,last:d.entries.reduce((m,e)=>e.date>m?e.date:m,''),saved:d.saved,bad}}
+const info=x=>'<b>'+x.n.toLocaleString('en-US')+'</b> قيد — آخر قيد '+dm(x.last)+'<span class="i">حُفظت '+when(x.saved)+(x.bad?' — <span class="e">'+x.bad+' قيد غير متوازن</span>':' — القيود متوازنة')+'</span>';
+function draw(){$('tb').innerHTML=L.map((x,i)=>'<tr><td>'+x.t+'</td><td id="i'+i+'">'+(T[x.p]?info(T[x.p]):'')+'</td><td><button class="a" data-v="'+i+'">معاينة</button> <button data-d="'+i+'">تنزيل</button></td></tr>').join('')}
+$('f').onsubmit=async ev=>{ev.preventDefault();const g=$('go'),m=$('msg');g.disabled=true;m.className='';m.textContent='جارٍ التحقق…';PW=$('pw').value;for(const k in T)delete T[k];
+ try{await open('data.enc');let ds=[];try{ds=JSON.parse(await get('backup/list.json')).days||[]}catch(e){}
+  L=[{p:'data.enc',t:'أحدث نسخة'}].concat(ds.filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)).sort().reverse().map(d=>({p:'backup/'+d+'.enc',t:'نسخة يوم '+dm(d)})));
+  draw();$('out').hidden=false;m.className='ok';m.textContent='تم التحقق'}catch(e){$('out').hidden=true;m.className='e';m.textContent=e.message||'تعذّر الاتصال'}g.disabled=false};
+$('tb').onclick=async ev=>{const b=ev.target.closest('button');if(!b)return;const i=b.dataset.v||b.dataset.d,x=L[i],c=$('i'+i);b.disabled=true;if(!T[x.p])c.textContent='جارٍ التحميل…';
+ try{const o=await open(x.p);c.innerHTML=info(o);if(b.dataset.d){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([o.tx],{type:'application/json'}));a.download='accounting_data.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}}
+ catch(e){c.innerHTML='';const s=document.createElement('span');s.className='e';s.textContent=e.message;c.appendChild(s)}b.disabled=false};
+})();
+</script></body></html>
